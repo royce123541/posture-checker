@@ -138,10 +138,15 @@ def test_each_size_is_a_green_dot_on_transparent(side):
         assert pixel(image, side, x, y)[3] == 0, (side, x, y)
 
 
-def test_dot_edge_is_anti_aliased():
-    """I1: the 256 px circle has partly transparent edge pixels."""
-    _bpp, _header, image = parse_ico(icon().ICON_PATH.read_bytes())[256]
-    alphas = {pixel(image, 256, x, 128)[3] for x in range(256)}
+@pytest.mark.parametrize("side", SIZES)
+def test_dot_edge_is_anti_aliased(side):
+    """I1: every size has partly transparent edge pixels.
+
+    The whole image is checked, not one row: at 256 px the edge crosses the
+    centre row exactly on pixel boundaries, so that row alone has no partial alpha.
+    """
+    _bpp, _header, image = parse_ico(icon().ICON_PATH.read_bytes())[side]
+    alphas = image[40 + 3 : 40 + side * side * 4 : 4]
     assert any(0 < a < 255 for a in alphas)
 
 
