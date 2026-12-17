@@ -129,8 +129,11 @@ def run_window(controller: CalibrationController) -> int:  # pragma: no cover - 
     import tkinter as tk
     from tkinter import ttk
 
+    from posture_checker.icon import set_window_icon
+
     root = tk.Tk()
     root.title("Hunch: calibrate")
+    set_window_icon(root)
     root.resizable(False, False)
     root.attributes("-topmost", True)
     frame = ttk.Frame(root, padding=16)

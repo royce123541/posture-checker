@@ -65,7 +65,8 @@ def test_repo_root_holds_the_project() -> None:
 def test_powershell_script_takes_paths_from_the_environment_only() -> None:
     """No path or argument is pasted into the script text, so quotes cannot inject code."""
     script = autostart._PS_SCRIPT
-    for name in ("PC_LNK_PATH", "PC_LNK_TARGET", "PC_LNK_ARGS", "PC_LNK_DIR", "PC_LNK_STYLE"):
+    names = ("PC_LNK_PATH", "PC_LNK_TARGET", "PC_LNK_ARGS", "PC_LNK_DIR", "PC_LNK_STYLE")
+    for name in (*names, "PC_LNK_ICON", "PC_LNK_DESC"):
         assert f"$env:{name}" in script
     assert "WScript.Shell" in script
 
@@ -84,13 +85,25 @@ def test_real_writer_passes_values_as_environment(monkeypatch, tmp_path) -> None
     assert seen["command"][-1] == autostart._PS_SCRIPT
     assert seen["env"]["PC_LNK_PATH"] == str(tricky)
     assert seen["env"]["PC_LNK_STYLE"] == str(autostart.WINDOW_STYLE_MINIMISED)
+    assert seen["env"]["PC_LNK_ICON"] == ""  # no icon: IconLocation is left unset
+    assert seen["env"]["PC_LNK_DESC"] == ""
+
+
+def test_real_writer_passes_icon_and_description(monkeypatch, tmp_path) -> None:
+    seen: dict = {}
+    monkeypatch.setattr(autostart.subprocess, "run", lambda command, **kw: seen.update(kw))
+    ico = tmp_path / "it's an icon.ico"
+    REAL_WRITER().create(tmp_path / "x.lnk", Path("h.exe"), "", tmp_path, False, ico, "Hunch")
+    assert seen["env"]["PC_LNK_ICON"] == str(ico)
+    assert seen["env"]["PC_LNK_DESC"] == "Hunch"
+    assert seen["env"]["PC_LNK_STYLE"] == str(autostart.WINDOW_STYLE_NORMAL)
 
 
 class FailingWriter:
     def __init__(self, error: BaseException) -> None:
         self.error = error
 
-    def create(self, *args) -> None:
+    def create(self, *args, **kwargs) -> None:
         raise self.error
 
 
@@ -161,6 +174,42 @@ def test_real_writer_round_trip(tmp_path) -> None:
     assert out[1] == ""
     assert Path(out[2]).resolve() == autostart.REPO_ROOT
     assert out[3] == str(autostart.WINDOW_STYLE_MINIMISED)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="needs WScript.Shell")
+def test_real_writer_sets_icon_and_description(tmp_path) -> None:
+    """IconLocation and Description reach the real .lnk (temp folder, never the Start menu)."""
+    from posture_checker import icon
+
+    link = tmp_path / "Start Menu copy" / autostart.SHORTCUT_NAME
+    link.parent.mkdir()
+    target = tmp_path / "hunch.exe"  # a dummy; never run
+    target.write_bytes(b"")
+    REAL_WRITER().create(
+        link, target, "", autostart.REPO_ROOT, False, icon.ICON_PATH, "Hunch posture checker"
+    )
+    script = (
+        "$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:PC_LNK_PATH); "
+        "$s.IconLocation; $s.Description; $s.WindowStyle"
+    )
+    out = subprocess.run(
+        [
+            str(autostart.powershell_executable()),
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            script,
+        ],
+        env={**os.environ, "PC_LNK_PATH": str(link)},
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=autostart.WRITER_TIMEOUT_S,
+    ).stdout.splitlines()
+    location, index = out[0].rsplit(",", 1)
+    assert Path(location).resolve() == icon.ICON_PATH and index == "0"
+    assert out[1] == "Hunch posture checker"
+    assert out[2] == str(autostart.WINDOW_STYLE_NORMAL)
 
 
 class FailingRunValueRegistry(FakeRegistry):

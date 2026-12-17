@@ -169,8 +169,11 @@ def run_window(controller: SettingsController) -> int:  # pragma: no cover - nee
     import tkinter as tk
     from tkinter import ttk
 
+    from posture_checker.icon import set_window_icon
+
     root = tk.Tk()
     root.title("Hunch: settings")
+    set_window_icon(root)
     root.resizable(False, False)
     frame = ttk.Frame(root, padding=16)
     frame.grid()

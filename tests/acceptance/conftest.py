@@ -276,7 +276,14 @@ class FakeShortcutWriter:
         self.created: list[dict[str, Any]] = []
 
     def create(
-        self, path: Any, target: Any, arguments: str, working_dir: Any, minimised: bool
+        self,
+        path: Any,
+        target: Any,
+        arguments: str,
+        working_dir: Any,
+        minimised: bool,
+        icon: Any = None,
+        description: str = "",
     ) -> None:
         self.created.append(
             {
@@ -285,6 +292,9 @@ class FakeShortcutWriter:
                 "arguments": arguments,
                 "working_dir": working_dir,
                 "minimised": minimised,
+                # Stage 2 app icon (I3, I4): IconLocation path (or None) and Description.
+                "icon": icon,
+                "description": description,
             }
         )
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -317,6 +327,14 @@ def hunch_exe(tmp_path, monkeypatch):
 @pytest.fixture
 def startup_dir(tmp_path):
     folder = tmp_path / "Startup"
+    folder.mkdir()
+    return folder
+
+
+@pytest.fixture
+def start_menu_dir(tmp_path):
+    """A temporary stand-in for %APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs."""
+    folder = tmp_path / "StartMenuPrograms"
     folder.mkdir()
     return folder
 

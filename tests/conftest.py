@@ -23,14 +23,14 @@ def isolated_home(tmp_path, monkeypatch) -> None:
 class _NoRealShortcutWriter:
     """Stand-in for WScriptShortcutWriter under test: writes an empty file only."""
 
-    def create(self, path, target, arguments, working_dir, minimised) -> None:  # type: ignore[no-untyped-def]
+    def create(self, path, target, arguments, working_dir, minimised, icon=None, description=""):  # type: ignore[no-untyped-def]
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b"")
 
 
 @pytest.fixture(autouse=True)
 def isolated_startup(tmp_path, monkeypatch) -> None:
-    """No test may read or write the real Startup folder or run powershell.exe."""
+    """No test may read or write the real Startup or Start menu folder or run powershell.exe."""
     from posture_checker import settings_ui
     from posture_checker.platform import autostart
 
@@ -40,6 +40,8 @@ def isolated_startup(tmp_path, monkeypatch) -> None:
     for module in (autostart, settings_ui):
         monkeypatch.setattr(module, "default_startup_dir", lambda: startup)
         monkeypatch.setattr(module, "WScriptShortcutWriter", _NoRealShortcutWriter)
+    start_menu = tmp_path / "TestStartMenuPrograms"
+    monkeypatch.setattr(autostart, "default_start_menu_dir", lambda: start_menu)
 
 
 @pytest.fixture

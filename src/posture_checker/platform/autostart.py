@@ -6,6 +6,10 @@ entry point (spec Stage 2 rename, R2). Earlier versions used the shortcut
 "Posture Checker.lnk" and before that the HKCU Run value ``PostureChecker``;
 enabling and disabling both remove them so an upgrade never starts the app twice.
 No admin rights are needed.
+
+The same writer also makes the Start menu shortcut (spec Stage 2 app icon, I4),
+so searching "Hunch" in Start finds the app. Both shortcuts carry the app icon
+(I3, I4).
 """
 
 from __future__ import annotations
@@ -17,6 +21,7 @@ import sys
 from pathlib import Path
 from typing import Protocol
 
+from posture_checker import icon
 from posture_checker.platform.registry import Registry
 
 log = logging.getLogger(__name__)
@@ -28,6 +33,8 @@ RUN_VALUE = "PostureChecker"
 SHORTCUT_NAME = "Hunch.lnk"
 #: The shortcut used before the rename (spec Stage 2 fixes, F2), removed on upgrade.
 OLD_SHORTCUT_NAME = "Posture Checker.lnk"
+#: The Start menu shortcut's description, shown in its tooltip (spec I4).
+START_MENU_DESCRIPTION = "Hunch posture checker"
 #: uv builds this from [project.gui-scripts] in pyproject.toml.
 LAUNCHER_NAME = "hunch.exe"
 #: Repository root: three folders above src/posture_checker/platform/. This
@@ -44,8 +51,16 @@ WRITER_TIMEOUT_S = 30
 
 class ShortcutWriter(Protocol):
     def create(
-        self, path: Path, target: Path, arguments: str, working_dir: Path, minimised: bool
-    ) -> None: ...
+        self,
+        path: Path,
+        target: Path,
+        arguments: str,
+        working_dir: Path,
+        minimised: bool,
+        icon: Path | None = None,
+        description: str = "",
+    ) -> None:
+        """Write the .lnk; ``icon`` (index 0) is left unset when None."""
 
 
 # Reads the values from environment variables so no path is ever pasted into
@@ -56,6 +71,8 @@ _PS_SCRIPT = (
     "$s.Arguments = $env:PC_LNK_ARGS; "
     "$s.WorkingDirectory = $env:PC_LNK_DIR; "
     "$s.WindowStyle = [int]$env:PC_LNK_STYLE; "
+    "if ($env:PC_LNK_ICON) { $s.IconLocation = $env:PC_LNK_ICON + ',0' }; "
+    "$s.Description = $env:PC_LNK_DESC; "
     "$s.Save()"
 )
 
@@ -64,7 +81,14 @@ class WScriptShortcutWriter:
     """Writes a .lnk with the WScript.Shell COM object via powershell.exe."""
 
     def create(
-        self, path: Path, target: Path, arguments: str, working_dir: Path, minimised: bool
+        self,
+        path: Path,
+        target: Path,
+        arguments: str,
+        working_dir: Path,
+        minimised: bool,
+        icon: Path | None = None,
+        description: str = "",
     ) -> None:
         env = dict(os.environ)
         env.update(
@@ -73,6 +97,8 @@ class WScriptShortcutWriter:
             PC_LNK_ARGS=arguments,
             PC_LNK_DIR=str(working_dir),
             PC_LNK_STYLE=str(WINDOW_STYLE_MINIMISED if minimised else WINDOW_STYLE_NORMAL),
+            PC_LNK_ICON=str(icon) if icon is not None else "",
+            PC_LNK_DESC=description,
         )
         subprocess.run(
             [str(powershell_executable()), "-NoProfile", "-NonInteractive", "-Command", _PS_SCRIPT],
@@ -109,6 +135,12 @@ def default_startup_dir() -> Path:
     return Path(appdata) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup"
 
 
+def default_start_menu_dir() -> Path:
+    """The per-user Start menu Programs folder (``shell:programs``)."""
+    appdata = os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
+    return Path(appdata) / "Microsoft" / "Windows" / "Start Menu" / "Programs"
+
+
 def pythonw_executable() -> Path:
     """The console-less interpreter next to the one running now."""
     return Path(sys.executable).with_name("pythonw.exe")
@@ -135,15 +167,20 @@ def _remove_old_entries(registry: Registry, startup_dir: Path) -> None:
         log.warning("could not remove the old Run value %s: %r", RUN_VALUE, error)
 
 
-def enable_autostart(registry: Registry, *, writer: ShortcutWriter, startup_dir: Path) -> None:
-    """Write (or overwrite) the one Startup shortcut and drop the old entries.
+def require_launcher() -> Path:
+    """``hunch.exe``'s path; raises ``AutostartError`` if it is missing (run ``uv sync``).
 
-    Raises ``AutostartError`` if hunch.exe is missing (run ``uv sync``), so a
-    shortcut that could never start the app is not written.
+    Checked before any shortcut is written, so none ever points at nothing.
     """
     target = launcher_executable()
     if not target.exists():
         raise AutostartError(f"{LAUNCHER_NAME} not found at {target}; run uv sync")
+    return target
+
+
+def enable_autostart(registry: Registry, *, writer: ShortcutWriter, startup_dir: Path) -> None:
+    """Write (or overwrite) the one Startup shortcut and drop the old entries."""
+    target = require_launcher()
     startup_dir.mkdir(parents=True, exist_ok=True)
     writer.create(
         startup_dir / SHORTCUT_NAME,
@@ -151,8 +188,29 @@ def enable_autostart(registry: Registry, *, writer: ShortcutWriter, startup_dir:
         "",  # the entry point needs no arguments
         REPO_ROOT,
         True,
+        icon=icon.existing_icon(),
     )
     _remove_old_entries(registry, startup_dir)
+
+
+def create_start_menu_shortcut(*, writer: ShortcutWriter, start_menu_dir: Path) -> None:
+    """Write (or overwrite) Start menu ``Hunch.lnk`` with the app icon (spec I4)."""
+    target = require_launcher()
+    start_menu_dir.mkdir(parents=True, exist_ok=True)
+    writer.create(
+        start_menu_dir / SHORTCUT_NAME,
+        target,
+        "",
+        REPO_ROOT,
+        False,  # opened by hand from Start: a normal window style
+        icon=icon.existing_icon(),
+        description=START_MENU_DESCRIPTION,
+    )
+
+
+def remove_start_menu_shortcut(start_menu_dir: Path) -> None:
+    """Delete Start menu ``Hunch.lnk``; no error if it is gone (spec I5)."""
+    (start_menu_dir / SHORTCUT_NAME).unlink(missing_ok=True)
 
 
 def disable_autostart(registry: Registry, *, startup_dir: Path) -> None:
