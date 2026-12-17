@@ -41,6 +41,9 @@ A: Each probe is wrapped so a failure is logged and treated as "no reason". If t
 **Q: How do you avoid privacy problems?**
 A: Tests scan the scripts for image writing and network use, and check that a run leaves only the database, log and config files, with no image data in the log.
 
+**Q: How did the app get a real icon without breaking the privacy guard?**
+A: The privacy test fails any `.save(` call in the code, so Pillow could not write the `.ico`. Instead, `posture_checker/icon.py` computes the tray's green dot from its geometry in integer arithmetic and builds the ICO bytes itself (eight sizes, 16 to 256 px). A test checks that the committed file equals that output and that the module imports no camera or image library. The same icon is set on the Startup and new Start menu shortcuts, on the toast identity (`IconUri`) and on the Tk windows.
+
 ## 5. Limitations to own
 - The registry "in use" rule is unverified until live check L2. Lock detection first relied on an undocumented heuristic (the input desktop cannot be opened while locked); L3 showed it held for only about 5 s after Win+L on this build, so the app kept sampling behind the lock screen. It now uses the documented session state API (WTSQuerySessionInformationW, SessionFlags) and keeps the old check only as a fallback if that call fails. The new signal still needs a rerun of L3.
 - Battery Saver and low-battery paths were not tested on a real battery (L5).
@@ -49,3 +52,4 @@ A: Tests scan the scripts for image writing and network use, and check that a ru
 - Deviation from the spec: "I'm slouching now" is a submenu (Slouching / Head forward / Too close), so it takes hover plus click, because pystray cannot make a submenu item clickable.
 - There is no explicit camera release at sign-out or shutdown; it is released only because the process ends.
 - Windows-only. No CPU, memory or battery numbers are claimed (Stage 6).
+- App icon: unconfirmed until the live checks of `stage-2-app-icon.md`. Toasts may need a PNG rather than an `.ico` for `IconUri`, and Startup apps may show `hunch.exe`'s generic icon instead of the shortcut's. Task Manager's Processes tab keeps the generic exe icon, because the launcher has no icon resource.
