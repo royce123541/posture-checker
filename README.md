@@ -39,9 +39,9 @@ current one.
 From the repository folder, in PowerShell (no admin rights needed):
 
 ```powershell
-.\install.ps1                # uv sync, pose model, autostart at sign-in, start the app
+.\install.ps1                # uv sync, pose model, Start menu entry, autostart, start the app
 .\install.ps1 -NoAutostart   # same, without starting at login
-.\uninstall.ps1              # stop the app, remove autostart; keeps your data
+.\uninstall.ps1              # stop the app, remove the shortcuts; keeps your data
 .\uninstall.ps1 -RemoveData  # also delete %LOCALAPPDATA%\PostureChecker
 ```
 
@@ -59,6 +59,14 @@ Startup apps names it after that program ("hunch"). The installer and the
 `Posture Checker.lnk` shortcut and `PostureChecker` Run value older versions
 used. The command, package and data folder keep the `posture-checker` /
 `PostureChecker` names.
+
+The installer also adds `Hunch.lnk` to the Start menu (`shell:programs`), so
+typing "Hunch" in Start finds it; "Start at login" leaves that entry alone.
+Both shortcuts, the toasts and the Settings and Calibrate windows use the app
+icon `src/posture_checker/assets/hunch.ico`, the tray's green dot. It is
+generated from code by `uv run python scripts/make_icon.py` (no image library,
+no camera), and a test checks the committed file still matches. Windows caches
+icons, so after an upgrade a new icon may show only after signing out and in.
 
 ## Terminal use (Stage 1)
 

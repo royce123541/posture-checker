@@ -8,8 +8,11 @@
     2. fetch the pose model             (checksum-verified)
     3. register the toast AUMID         (HKCU\Software\Classes\AppUserModelId\PostureChecker.App)
        and the Startup-folder shortcut "Hunch.lnk"
-       -> "<repo>\.venv\Scripts\hunch.exe" (minimised, no arguments)
-       Both go through `python -m posture_checker.install register`, the same
+       -> "<repo>\.venv\Scripts\hunch.exe" (minimised, no arguments),
+       and the Start menu shortcut "Hunch.lnk" (Start Menu\Programs) to the
+       same launcher, so searching "Hunch" in Start finds it. Both shortcuts
+       and the toasts use the icon src\posture_checker\assets\hunch.ico.
+       All of this goes through `python -m posture_checker.install register`, the same
        code the Settings window uses. An old "Posture Checker.lnk" and the old
        "PostureChecker" Run value are removed.
     4. start the app and report whether it is still running after 5 seconds.
@@ -17,7 +20,8 @@
     app's single-instance lock makes a second copy exit at once.
 
 .PARAMETER NoAutostart
-    Do not start the app at sign-in (removes the shortcut if present).
+    Do not start the app at sign-in (removes the Startup shortcut if present;
+    the Start menu entry is still added).
 #>
 param(
     [switch]$NoAutostart
@@ -37,7 +41,7 @@ Write-Host "2/4 Fetching the pose model..."
 & $python -m posture_checker fetch-model
 if ($LASTEXITCODE -ne 0) { throw "fetch-model failed" }
 
-Write-Host "3/4 Registering toast identity (PostureChecker.App) and autostart (Startup shortcut 'Hunch')..."
+Write-Host "3/4 Registering toast identity (PostureChecker.App), the Start menu entry and autostart (shortcuts 'Hunch')..."
 $registerArgs = @("-m", "posture_checker.install", "register")
 if ($NoAutostart) { $registerArgs += "--no-autostart" }
 & $python @registerArgs

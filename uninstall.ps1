@@ -4,7 +4,7 @@
 
 .DESCRIPTION
     Stops the running app, removes the Startup-folder shortcut "Hunch.lnk"
-    (and an old "Posture Checker.lnk")
+    (and an old "Posture Checker.lnk"), the Start menu shortcut "Hunch.lnk"
     (and any old HKCU Run value "PostureChecker") and the toast identity key HKCU\Software\Classes\AppUserModelId\PostureChecker.App.
     Your data (database, calibrations, settings, log) in
     %LOCALAPPDATA%\PostureChecker is kept unless -RemoveData is given.
@@ -40,6 +40,9 @@ if (Test-Path $python) {
     foreach ($name in @("Hunch.lnk", "Posture Checker.lnk")) {
         Remove-Item -Path (Join-Path $startup $name) -Force -ErrorAction SilentlyContinue
     }
+    # The Start menu entry: Start Menu\Programs\Hunch.lnk.
+    $programs = [Environment]::GetFolderPath("Programs")
+    Remove-Item -Path (Join-Path $programs "Hunch.lnk") -Force -ErrorAction SilentlyContinue
     Remove-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" `
         -Name "PostureChecker" -ErrorAction SilentlyContinue
     Remove-Item -Path "HKCU:\Software\Classes\AppUserModelId\PostureChecker.App" `

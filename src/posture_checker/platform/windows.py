@@ -2,16 +2,21 @@
 
 from __future__ import annotations
 
-import contextlib
+import logging
 import sys
 from collections.abc import Callable
 
+from posture_checker import icon
 from posture_checker.inference import FORWARD_HEAD, SLOUCH, TOO_CLOSE
+from posture_checker.platform.registry import Registry
+
+log = logging.getLogger(__name__)
 
 APP_DISPLAY_NAME = "Hunch"
 #: Application User Model ID: how Windows attributes our toasts to an app.
 AUMID = "PostureChecker.App"
-_AUMID_KEY = rf"Software\Classes\AppUserModelId\{AUMID}"
+#: Per-user AUMID registration: DisplayName and IconUri (spec Stage 2 app icon, I7).
+AUMID_KEY = rf"Software\Classes\AppUserModelId\{AUMID}"
 
 MESSAGES = {
     SLOUCH: ("You're slouching", "Sit back and lift your chest."),
@@ -32,22 +37,24 @@ _ARG_PAUSE = "pause"
 _ARG_OPEN = "open"
 
 
-def register_aumid() -> None:
+def register_aumid(registry: Registry) -> None:
     """Register the app's toast identity for the current user (no admin needed).
 
     Windows only shows toasts with working buttons for a registered AUMID.
+    ``IconUri`` gives the toasts the app icon (spec I7); without the icon file it
+    is left out (and a stale one removed), so Windows uses its default icon.
     """
-    import winreg
-
-    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, _AUMID_KEY) as key:
-        winreg.SetValueEx(key, "DisplayName", 0, winreg.REG_SZ, APP_DISPLAY_NAME)
-
-
-def unregister_aumid() -> None:
-    import winreg
-
-    with contextlib.suppress(FileNotFoundError):
-        winreg.DeleteKey(winreg.HKEY_CURRENT_USER, _AUMID_KEY)
+    registry.set_value(AUMID_KEY, "DisplayName", APP_DISPLAY_NAME)
+    path = icon.existing_icon()
+    if path is not None:
+        registry.set_value(AUMID_KEY, "IconUri", str(path))
+        return
+    try:
+        registry.delete_value(AUMID_KEY, "IconUri")
+    except FileNotFoundError:
+        pass  # never written
+    except OSError as error:
+        log.warning("could not remove the stale toast icon value: %r", error)
 
 
 class ToastNotifier:
@@ -62,7 +69,9 @@ class ToastNotifier:
             raise RuntimeError("ToastNotifier needs Windows")
         from windows_toasts import InteractableWindowsToaster
 
-        register_aumid()
+        from posture_checker.platform.registry import WinRegistry
+
+        register_aumid(WinRegistry())
         self._toaster = InteractableWindowsToaster(APP_DISPLAY_NAME, notifierAUMID=AUMID)
 
     def blocked_reason(self) -> str | None:
