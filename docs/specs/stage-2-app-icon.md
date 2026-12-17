@@ -1,4 +1,6 @@
-Status: draft
+Status: approved
+
+Approved by the owner on 2026-12-17 with the recommended answer to all five decisions.
 
 # Stage 2 addition: an application icon and a Start menu entry for Hunch
 
